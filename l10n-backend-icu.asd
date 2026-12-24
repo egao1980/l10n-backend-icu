@@ -15,7 +15,7 @@
   :in-order-to ((test-op (test-op "l10n-backend-icu/tests"))))
 
 (defsystem "l10n-backend-icu/tests"
-  :depends-on ("l10n-backend-icu" "rove")
+  :depends-on ("l10n-backend-icu" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
