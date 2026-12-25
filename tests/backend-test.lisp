@@ -72,6 +72,19 @@
   (let ((s (format-date 0 :locale "en_US" :style :short))) ; 1970-01-01 UT
     (ok (plusp (length s)))))
 
+(deftest format-date-time-styles-not-swapped
+  ;; #9: udat-open takes (time-style date-style ...).
+  (let ((date (format-date 43200 :locale "en" :style :long))
+        (time (format-time 43200 :locale "en" :style :short))
+        (both (format-datetime 43200 :locale "en" :date-style :long :time-style :short)))
+    (ok (search "January 1, 1970" date))
+    (ok (not (find #\: date)))
+    (ok (find #\: time))
+    (ok (not (search "1970" time)))
+    (ok (search "January 1, 1970" both))
+    (ok (find #\: both))
+    (ok (not (search "GMT" both)))))
+
 (deftest format-relative-time-numeric
   (let ((s (format-relative-time -1 :day :locale "en" :numeric :always)))
     (ok (or (search "day" s :test #'char-equal)

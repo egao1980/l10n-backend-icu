@@ -141,23 +141,23 @@
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
       (%format-udat value locale
-                    (%date-style style)
-                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none))))
+                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
+                    (%date-style style))))
 
 (defmethod backend-format-time ((backend icu-backend) value &key locale style skeleton options)
   (declare (ignore backend options))
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
       (%format-udat value locale
-                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
-                    (%date-style style))))
+                    (%date-style style)
+                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none))))
 
 (defmethod backend-format-datetime ((backend icu-backend) value &key locale date-style time-style
                                                                   skeleton options)
   (declare (ignore backend options))
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
-      (%format-udat value locale (%date-style date-style) (%date-style time-style))))
+      (%format-udat value locale (%date-style time-style) (%date-style date-style))))
 
 (defmethod backend-format-relative-time ((backend icu-backend) value unit &key locale numeric options)
   (declare (ignore backend))
