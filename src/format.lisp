@@ -25,106 +25,56 @@
                         (:none :none))))
 
 (defun %format-double (style value locale)
-  (with-foreign-object (err :int)
-    (setf (mem-ref err :int) (%zero-error))
-    (let ((fmt (cl-stack-icu:unum-open (%number-style style)
+  (let ((value (float value 1d0))
+        (fmt (cl-stack-icu:with-icu-error (err "unum-open")
+               (cl-stack-icu:unum-open (%number-style style)
                                        (null-pointer) 0
                                        (%locale-string locale)
-                                       (null-pointer) err)))
-      (cl-stack-icu:check-icu (mem-ref err :int) "unum-open")
-      (unwind-protect
-           (progn
-             (setf (mem-ref err :int) (%zero-error))
-             (let ((n (cl-stack-icu:unum-format-double fmt (float value 1d0)
-                                                       (null-pointer) 0
-                                                       (null-pointer) err)))
-               (setf (mem-ref err :int) (%zero-error))
-               (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                            (1+ (max n 0))))
-                 (setf n (cl-stack-icu:unum-format-double fmt (float value 1d0)
-                                                          buf (1+ n) (null-pointer) err))
-                 (cl-stack-icu:check-icu (mem-ref err :int) "unum-format-double")
-                 (cl-stack-icu:u-chars-to-lisp buf n))))
-        (cl-stack-icu:unum-close fmt)))))
+                                       (null-pointer) err))))
+    (unwind-protect
+         (cl-stack-icu:call-with-uchar-output
+          (lambda (buf capacity err)
+            (cl-stack-icu:unum-format-double fmt value buf capacity (null-pointer) err))
+          "unum-format-double" +output-guess+)
+      (cl-stack-icu:unum-close fmt))))
 
 (defun %format-double-skeleton (skeleton value locale)
   "ICU NumberFormatter skeleton (unumf_openForSkeletonAndLocale)."
-  (call-with-uchars
-   (string skeleton)
-   (lambda (sk sk-len)
-     (with-foreign-object (err :int)
-       (setf (mem-ref err :int) (%zero-error))
-       (let ((fmt (cl-stack-icu:unumf-open-for-skeleton-and-locale
-                   sk sk-len (%locale-string locale) err)))
-         (cl-stack-icu:check-icu (mem-ref err :int) "unumf-open-for-skeleton-and-locale")
-         (unwind-protect
-              (progn
-                (setf (mem-ref err :int) (%zero-error))
-                (let ((ures (cl-stack-icu:unumf-open-result err)))
-                  (cl-stack-icu:check-icu (mem-ref err :int) "unumf-open-result")
-                  (unwind-protect
-                       (progn
-                         (setf (mem-ref err :int) (%zero-error))
-                         (cl-stack-icu:unumf-format-double fmt (float value 1d0) ures err)
-                         (cl-stack-icu:check-icu (mem-ref err :int) "unumf-format-double")
-                         (setf (mem-ref err :int) (%zero-error))
-                         (let ((ufv (cl-stack-icu:unumf-result-as-value ures err)))
-                           (cl-stack-icu:check-icu (mem-ref err :int) "unumf-result-as-value")
-                           (with-foreign-object (len :int32)
-                             (setf (mem-ref err :int) (%zero-error))
-                             (let ((ptr (cl-stack-icu:ufmtval-get-string ufv len err)))
-                               (cl-stack-icu:check-icu (mem-ref err :int) "ufmtval-get-string")
-                               (cl-stack-icu:u-chars-to-lisp ptr (mem-ref len :int32))))))
-                    (cl-stack-icu:unumf-close-result ures))))
-           (cl-stack-icu:unumf-close fmt)))))))
+  (cl-stack-icu:with-uchars (sk sk-len (string skeleton))
+    (let ((fmt (cl-stack-icu:with-icu-error (err "unumf-open-for-skeleton-and-locale")
+                 (cl-stack-icu:unumf-open-for-skeleton-and-locale
+                  sk sk-len (%locale-string locale) err))))
+      (unwind-protect
+           (let ((ures (cl-stack-icu:with-icu-error (err "unumf-open-result")
+                         (cl-stack-icu:unumf-open-result err))))
+             (unwind-protect
+                  (progn
+                    (cl-stack-icu:with-icu-error (err "unumf-format-double")
+                      (cl-stack-icu:unumf-format-double fmt (float value 1d0) ures err))
+                    (let ((ufv (cl-stack-icu:with-icu-error (err "unumf-result-as-value")
+                                 (cl-stack-icu:unumf-result-as-value ures err))))
+                      (with-foreign-object (len :int32)
+                        (let ((ptr (cl-stack-icu:with-icu-error (err "ufmtval-get-string")
+                                     (cl-stack-icu:ufmtval-get-string ufv len err))))
+                          (cl-stack-icu:u-chars-to-lisp ptr (mem-ref len :int32))))))
+               (cl-stack-icu:unumf-close-result ures)))
+        (cl-stack-icu:unumf-close fmt)))))
 
 (defun %pattern-for-skeleton (skeleton locale)
-  (call-with-uchars
-   (string skeleton)
-   (lambda (sk sk-len)
-     (with-foreign-object (err :int)
-       (setf (mem-ref err :int) (%zero-error))
-       (let ((dtpg (cl-stack-icu:udatpg-open (%locale-string locale) err)))
-         (cl-stack-icu:check-icu (mem-ref err :int) "udatpg-open")
-         (unwind-protect
-              (progn
-                (setf (mem-ref err :int) (%zero-error))
-                (let ((n (cl-stack-icu:udatpg-get-best-pattern
-                          dtpg sk sk-len (null-pointer) 0 err)))
-                  (setf (mem-ref err :int) (%zero-error))
-                  (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                (1+ (max n 0))))
-                    (setf n (cl-stack-icu:udatpg-get-best-pattern
-                             dtpg sk sk-len buf (1+ n) err))
-                    (cl-stack-icu:check-icu (mem-ref err :int) "udatpg-get-best-pattern")
-                    (cl-stack-icu:u-chars-to-lisp buf n))))
-           (cl-stack-icu:udatpg-close dtpg)))))))
+  (cl-stack-icu:with-uchars (sk sk-len (string skeleton))
+    (let ((dtpg (cl-stack-icu:with-icu-error (err "udatpg-open")
+                  (cl-stack-icu:udatpg-open (%locale-string locale) err))))
+      (unwind-protect
+           (cl-stack-icu:call-with-uchar-output
+            (lambda (buf capacity err)
+              (cl-stack-icu:udatpg-get-best-pattern dtpg sk sk-len buf capacity err))
+            "udatpg-get-best-pattern" +output-guess+)
+        (cl-stack-icu:udatpg-close dtpg)))))
 
 (defun %format-date-pattern (value locale pattern)
-  (call-with-uchars
-   pattern
-   (lambda (pat pat-len)
-     (with-foreign-object (err :int)
-       (setf (mem-ref err :int) (%zero-error))
-       (let* ((pat-style (foreign-enum-value 'cl-stack-icu:u-date-format-style :pattern))
-              (fmt (cl-stack-icu:udat-open pat-style pat-style
-                                           (%locale-string locale)
-                                           (null-pointer) -1
-                                           pat pat-len err)))
-         (cl-stack-icu:check-icu (mem-ref err :int) "udat-open")
-         (unwind-protect
-              (progn
-                (setf (mem-ref err :int) (%zero-error))
-                (let ((n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                   (null-pointer) 0 (null-pointer) err)))
-                  (setf (mem-ref err :int) (%zero-error))
-                  (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                (1+ (max n 0))))
-                    (setf n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                      buf (1+ n) (null-pointer) err))
-                    (cl-stack-icu:check-icu (mem-ref err :int) "udat-format")
-                    (cl-stack-icu:u-chars-to-lisp buf n))))
-           (cl-stack-icu:udat-close fmt)))))))
+  (cl-stack-icu:with-uchars (pat pat-len pattern)
+    (let ((pat-style (foreign-enum-value 'cl-stack-icu:u-date-format-style :pattern)))
+      (%format-udat value locale pat-style pat-style pat pat-len))))
 
 (defun %format-date-skeleton (value locale skeleton)
   (%format-date-pattern value locale (%pattern-for-skeleton skeleton locale)))
@@ -147,30 +97,21 @@
     ((and skeleton (plusp (length (string skeleton))))
      (%format-double-skeleton skeleton value locale))
     (t
-     (with-foreign-object (err :int)
-       (setf (mem-ref err :int) (%zero-error))
-       (let ((fmt (cl-stack-icu:unum-open (%number-style :currency)
+     (let ((value (float value 1d0))
+           (fmt (cl-stack-icu:with-icu-error (err "unum-open")
+                  (cl-stack-icu:unum-open (%number-style :currency)
                                           (null-pointer) 0
                                           (%locale-string locale)
-                                          (null-pointer) err)))
-         (cl-stack-icu:check-icu (mem-ref err :int) "unum-open")
-         (unwind-protect
-              (call-with-uchars
-               (string currency)
-               (lambda (cur cur-len)
-                 (declare (ignore cur-len))
-                 (setf (mem-ref err :int) (%zero-error))
-                 (let ((n (cl-stack-icu:unum-format-double-currency
-                           fmt (float value 1d0) cur
-                           (null-pointer) 0 (null-pointer) err)))
-                   (setf (mem-ref err :int) (%zero-error))
-                   (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                 (1+ (max n 0))))
-                     (setf n (cl-stack-icu:unum-format-double-currency
-                              fmt (float value 1d0) cur buf (1+ n) (null-pointer) err))
-                     (cl-stack-icu:check-icu (mem-ref err :int) "unum-format-double-currency")
-                     (cl-stack-icu:u-chars-to-lisp buf n)))))
-           (cl-stack-icu:unum-close fmt)))))))
+                                          (null-pointer) err))))
+       (unwind-protect
+            (cl-stack-icu:with-uchars (cur cur-len (string currency))
+              (declare (ignore cur-len))
+              (cl-stack-icu:call-with-uchar-output
+               (lambda (buf capacity err)
+                 (cl-stack-icu:unum-format-double-currency
+                  fmt value cur buf capacity (null-pointer) err))
+               "unum-format-double-currency" +output-guess+))
+         (cl-stack-icu:unum-close fmt))))))
 
 (defun %udate-ms (value)
   "VALUE is universal-time seconds or already UDate (ms). Heuristic: large → ms."
@@ -180,84 +121,43 @@
              (* (float value 1d0) 1000d0)))
         (t 0d0)))
 
+(defun %format-udat (value locale time-style date-style &optional (pattern (null-pointer)) (pattern-length 0))
+  "Open a UDateFormat with the style enums (and PATTERN), format VALUE, close it."
+  (let ((ms (%udate-ms value))
+        (fmt (cl-stack-icu:with-icu-error (err "udat-open")
+               (cl-stack-icu:udat-open time-style date-style
+                                       (%locale-string locale)
+                                       (null-pointer) -1
+                                       pattern pattern-length err))))
+    (unwind-protect
+         (cl-stack-icu:call-with-uchar-output
+          (lambda (buf capacity err)
+            (cl-stack-icu:udat-format fmt ms buf capacity (null-pointer) err))
+          "udat-format" +output-guess+)
+      (cl-stack-icu:udat-close fmt))))
+
 (defmethod backend-format-date ((backend icu-backend) value &key locale style skeleton options)
   (declare (ignore backend options))
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
-      (with-foreign-object (err :int)
-        (setf (mem-ref err :int) (%zero-error))
-        (let* ((ds (%date-style style))
-               (fmt (cl-stack-icu:udat-open ds
-                                            (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
-                                            (%locale-string locale)
-                                            (null-pointer) -1
-                                            (null-pointer) 0 err)))
-          (cl-stack-icu:check-icu (mem-ref err :int) "udat-open")
-          (unwind-protect
-               (progn
-                 (setf (mem-ref err :int) (%zero-error))
-                 (let ((n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                    (null-pointer) 0 (null-pointer) err)))
-                   (setf (mem-ref err :int) (%zero-error))
-                   (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                (1+ (max n 0))))
-                     (setf n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                       buf (1+ n) (null-pointer) err))
-                     (cl-stack-icu:check-icu (mem-ref err :int) "udat-format")
-                     (cl-stack-icu:u-chars-to-lisp buf n))))
-            (cl-stack-icu:udat-close fmt))))))
+      (%format-udat value locale
+                    (%date-style style)
+                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none))))
 
 (defmethod backend-format-time ((backend icu-backend) value &key locale style skeleton options)
   (declare (ignore backend options))
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
-      (with-foreign-object (err :int)
-        (setf (mem-ref err :int) (%zero-error))
-        (let* ((ts (%date-style style))
-               (fmt (cl-stack-icu:udat-open
-                     (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
-                     ts (%locale-string locale)
-                     (null-pointer) -1 (null-pointer) 0 err)))
-          (cl-stack-icu:check-icu (mem-ref err :int) "udat-open")
-          (unwind-protect
-               (progn
-                 (setf (mem-ref err :int) (%zero-error))
-                 (let ((n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                    (null-pointer) 0 (null-pointer) err)))
-                   (setf (mem-ref err :int) (%zero-error))
-                   (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                (1+ (max n 0))))
-                     (setf n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                       buf (1+ n) (null-pointer) err))
-                     (cl-stack-icu:check-icu (mem-ref err :int) "udat-format")
-                     (cl-stack-icu:u-chars-to-lisp buf n))))
-            (cl-stack-icu:udat-close fmt))))))
+      (%format-udat value locale
+                    (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
+                    (%date-style style))))
 
 (defmethod backend-format-datetime ((backend icu-backend) value &key locale date-style time-style
-                                    skeleton options)
+                                                                  skeleton options)
   (declare (ignore backend options))
   (if (and skeleton (plusp (length (string skeleton))))
       (%format-date-skeleton value locale skeleton)
-      (with-foreign-object (err :int)
-        (setf (mem-ref err :int) (%zero-error))
-        (let ((fmt (cl-stack-icu:udat-open (%date-style date-style)
-                                           (%date-style time-style)
-                                           (%locale-string locale)
-                                           (null-pointer) -1 (null-pointer) 0 err)))
-          (cl-stack-icu:check-icu (mem-ref err :int) "udat-open")
-          (unwind-protect
-               (progn
-                 (setf (mem-ref err :int) (%zero-error))
-                 (let ((n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                    (null-pointer) 0 (null-pointer) err)))
-                   (setf (mem-ref err :int) (%zero-error))
-                   (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                (1+ (max n 0))))
-                     (setf n (cl-stack-icu:udat-format fmt (%udate-ms value)
-                                                       buf (1+ n) (null-pointer) err))
-                     (cl-stack-icu:check-icu (mem-ref err :int) "udat-format")
-                     (cl-stack-icu:u-chars-to-lisp buf n))))
-            (cl-stack-icu:udat-close fmt))))))
+      (%format-udat value locale (%date-style date-style) (%date-style time-style))))
 
 (defmethod backend-format-relative-time ((backend icu-backend) value unit &key locale numeric options)
   (declare (ignore backend))
@@ -274,32 +174,22 @@
          (offset (float value 1d0))
          (numeric-p (ecase (or numeric :auto)
                       (:auto nil)
-                      (:always t))))
-    (with-foreign-object (err :int)
-      (setf (mem-ref err :int) (%zero-error))
-      (let ((fmt (cl-stack-icu:ureldatefmt-open
-                  (%locale-string locale)
-                  (null-pointer)
-                  style-e
-                  cl-stack-icu:+udispctx-capitalization-none+
-                  err)))
-        (cl-stack-icu:check-icu (mem-ref err :int) "ureldatefmt-open")
-        (unwind-protect
-             (flet ((fmt-once (buf cap)
-                      (setf (mem-ref err :int) (%zero-error))
-                      (if numeric-p
-                          (cl-stack-icu:ureldatefmt-format-numeric
-                           fmt offset unit-e buf cap err)
-                          (cl-stack-icu:ureldatefmt-format
-                           fmt offset unit-e buf cap err))))
-               (let ((n (fmt-once (null-pointer) 0)))
-                 (setf (mem-ref err :int) (%zero-error))
-                 (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                              (1+ (max n 0))))
-                   (setf n (fmt-once buf (1+ n)))
-                   (cl-stack-icu:check-icu (mem-ref err :int) "ureldatefmt-format")
-                   (cl-stack-icu:u-chars-to-lisp buf n))))
-          (cl-stack-icu:ureldatefmt-close fmt))))))
+                      (:always t)))
+         (fmt (cl-stack-icu:with-icu-error (err "ureldatefmt-open")
+                (cl-stack-icu:ureldatefmt-open
+                 (%locale-string locale)
+                 (null-pointer)
+                 style-e
+                 cl-stack-icu:+udispctx-capitalization-none+
+                 err))))
+    (unwind-protect
+         (cl-stack-icu:call-with-uchar-output
+          (lambda (buf capacity err)
+            (if numeric-p
+                (cl-stack-icu:ureldatefmt-format-numeric fmt offset unit-e buf capacity err)
+                (cl-stack-icu:ureldatefmt-format fmt offset unit-e buf capacity err)))
+          "ureldatefmt-format" +output-guess+)
+      (cl-stack-icu:ureldatefmt-close fmt))))
 
 (defmethod backend-format-list ((backend icu-backend) items &key locale type width options)
   (declare (ignore backend options))
@@ -310,78 +200,51 @@
                                       (ecase (or width :wide)
                                         (:wide :wide) (:short :short) (:narrow :narrow))))
          (strings (mapcar #'string items))
-         (count (length strings)))
-    (with-foreign-object (err :int)
-      (setf (mem-ref err :int) (%zero-error))
-      (let ((fmt (cl-stack-icu:ulistfmt-open-for-type (%locale-string locale) type-e width-e err)))
-        (cl-stack-icu:check-icu (mem-ref err :int) "ulistfmt-open")
-        (unwind-protect
-             ;; Convert each item to UChar*, then format.
-             (let ((ptrs (cffi:foreign-alloc :pointer :count count))
-                   (lens (cffi:foreign-alloc :int32 :count count))
-                   (owned '()))
-               (unwind-protect
-                    (progn
-                      (loop for s in strings for i from 0
-                            do (call-with-uchars
-                                s
-                                (lambda (p n)
-                                  (let ((copy (cffi:foreign-alloc 'cl-stack-icu:u-char :count n)))
-                                    (dotimes (j n)
-                                      (setf (mem-aref copy 'cl-stack-icu:u-char j)
-                                            (mem-aref p 'cl-stack-icu:u-char j)))
-                                    (push copy owned)
-                                    (setf (mem-aref ptrs :pointer i) copy
-                                          (mem-aref lens :int32 i) n)))))
-                      (setf (mem-ref err :int) (%zero-error))
-                      (let ((n (cl-stack-icu:ulistfmt-format fmt ptrs lens count
-                                                             (null-pointer) 0 err)))
-                        (setf (mem-ref err :int) (%zero-error))
-                        (with-foreign-pointer (buf (* (foreign-type-size 'cl-stack-icu:u-char)
-                                                      (1+ (max n 0))))
-                          (setf n (cl-stack-icu:ulistfmt-format fmt ptrs lens count
-                                                                buf (1+ n) err))
-                          (cl-stack-icu:check-icu (mem-ref err :int) "ulistfmt-format")
-                          (cl-stack-icu:u-chars-to-lisp buf n))))
-                 (mapc #'cffi:foreign-free owned)
-                 (cffi:foreign-free ptrs)
-                 (cffi:foreign-free lens)))
-          (cl-stack-icu:ulistfmt-close fmt))))))
+         (count (length strings))
+         (fmt (cl-stack-icu:with-icu-error (err "ulistfmt-open")
+                (cl-stack-icu:ulistfmt-open-for-type (%locale-string locale) type-e width-e err))))
+    (unwind-protect
+         (let ((ptrs (cffi:foreign-alloc :pointer :count count :initial-element (null-pointer)))
+               (lens (cffi:foreign-alloc :int32 :count count)))
+           (unwind-protect
+                (progn
+                  (loop for s in strings for i from 0
+                        do (multiple-value-bind (p n) (cl-stack-icu:foreign-uchars s)
+                             (setf (mem-aref ptrs :pointer i) p
+                                   (mem-aref lens :int32 i) n)))
+                  (cl-stack-icu:call-with-uchar-output
+                   (lambda (buf capacity err)
+                     (cl-stack-icu:ulistfmt-format fmt ptrs lens count buf capacity err))
+                   "ulistfmt-format" +output-guess+))
+             (dotimes (i count)
+               (foreign-free (mem-aref ptrs :pointer i)))
+             (cffi:foreign-free ptrs)
+             (cffi:foreign-free lens)))
+      (cl-stack-icu:ulistfmt-close fmt))))
 
 (defmethod backend-parse-number ((backend icu-backend) string &key locale style options)
   (declare (ignore backend options))
-  (with-foreign-object (err :int)
-    (setf (mem-ref err :int) (%zero-error))
-    (let ((fmt (cl-stack-icu:unum-open (%number-style (or style :decimal))
+  (let ((fmt (cl-stack-icu:with-icu-error (err "unum-open")
+               (cl-stack-icu:unum-open (%number-style (or style :decimal))
                                        (null-pointer) 0
                                        (%locale-string locale)
-                                       (null-pointer) err)))
-      (cl-stack-icu:check-icu (mem-ref err :int) "unum-open")
-      (unwind-protect
-           (call-with-uchars
-            string
-            (lambda (src src-len)
-              (declare (ignore src-len))
-              (setf (mem-ref err :int) (%zero-error))
-              (let ((v (cl-stack-icu:unum-parse-double fmt src -1 (null-pointer) err)))
-                (cl-stack-icu:check-icu (mem-ref err :int) "unum-parse-double")
-                v)))
-        (cl-stack-icu:unum-close fmt)))))
+                                       (null-pointer) err))))
+    (unwind-protect
+         (cl-stack-icu:with-uchars (src src-len string)
+           (declare (ignore src-len))
+           (cl-stack-icu:with-icu-error (err "unum-parse-double")
+             (cl-stack-icu:unum-parse-double fmt src -1 (null-pointer) err)))
+      (cl-stack-icu:unum-close fmt))))
 
 (defmethod backend-parse-date ((backend icu-backend) string &key locale style skeleton options)
   (declare (ignore backend skeleton options))
-  (with-foreign-object (err :int)
-    (setf (mem-ref err :int) (%zero-error))
-    (let ((fmt (cl-stack-icu:udat-open (%date-style style) (%date-style style)
+  (let ((fmt (cl-stack-icu:with-icu-error (err "udat-open")
+               (cl-stack-icu:udat-open (%date-style style) (%date-style style)
                                        (%locale-string locale)
-                                       (null-pointer) -1 (null-pointer) 0 err)))
-      (cl-stack-icu:check-icu (mem-ref err :int) "udat-open")
-      (unwind-protect
-           (call-with-uchars
-            string
-            (lambda (src src-len)
-              (setf (mem-ref err :int) (%zero-error))
-              (let ((ms (cl-stack-icu:udat-parse fmt src src-len (null-pointer) err)))
-                (cl-stack-icu:check-icu (mem-ref err :int) "udat-parse")
-                (/ ms 1000d0))))
-        (cl-stack-icu:udat-close fmt)))))
+                                       (null-pointer) -1 (null-pointer) 0 err))))
+    (unwind-protect
+         (cl-stack-icu:with-uchars (src src-len string)
+           (/ (cl-stack-icu:with-icu-error (err "udat-parse")
+                (cl-stack-icu:udat-parse fmt src src-len (null-pointer) err))
+              1000d0))
+      (cl-stack-icu:udat-close fmt))))

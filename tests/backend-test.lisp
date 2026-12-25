@@ -99,3 +99,42 @@
   ;; Classic ICU / PyICU example: Turkish I ↔ ı / İ ↔ i
   (ok (string= (locale-downcase "I" :locale "tr") "ı"))
   (ok (string= (locale-upcase "i" :locale "tr") "İ")))
+
+;;; --- output sizing (size-then-fill, capacity guesses) ----------------------
+
+(deftest locale-case-output-longer-than-input
+  (ok (string= (locale-upcase "straße" :locale "de") "STRASSE"))
+  (ok (string= (locale-titlecase "hello wide world" :locale "en") "Hello Wide World")))
+
+(deftest locale-case-empty-string
+  (ok (string= (locale-downcase "" :locale "en") ""))
+  (ok (string= (locale-upcase "" :locale "en") ""))
+  (ok (string= (locale-titlecase "" :locale "en") "")))
+
+(deftest format-list-long-output
+  (let ((items (loop for i below 12 collect (format nil "item-number-~D" i))))
+    (ok (string= (format-list items :locale "en")
+                 (format nil "~{~A, ~}and item-number-11" (butlast items))))))
+
+(deftest format-currency-eur-fr
+  (ok (string= (format-currency 1234.5d0 "EUR" :locale "fr")
+               (coerce (list #\1 (code-char #x202F) #\2 #\3 #\4 #\, #\5 #\0
+                             (code-char #xA0) (code-char #x20AC))
+                       'string))))
+
+(deftest format-number-large-en
+  (ok (string= (format-number 1234567890123.25d0 :locale "en") "1,234,567,890,123.25")))
+
+(deftest format-relative-time-numeric-hours
+  (ok (string= (format-relative-time 2 :hour :locale "en" :numeric :always) "in 2 hours")))
+
+(deftest format-date-skeleton-long
+  ;; 12:00 UTC: the same date in every zone from UTC-11 to UTC+11.
+  (ok (string= (format-date 43200 :locale "en" :skeleton "yMMMMEEEEd")
+               "Thursday, January 1, 1970")))
+
+(deftest parse-number-de
+  (ok (= (parse-number "1.234,5" :locale "de") 1234.5d0)))
+
+(deftest parse-number-error-signals-icu-error
+  (ok (signals (parse-number "abc" :locale "en") 'cl-stack-icu:icu-error)))
