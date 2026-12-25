@@ -1,9 +1,9 @@
 (defsystem "l10n-backend-icu"
-  :version "0.1.1"
+  :version "0.1.2"
   :description "l10n-protocol backend over cl-stack-icu (ICU4C)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ("l10n-protocol" "cl-stack-icu" "cffi")
+  :depends-on ("l10n-protocol" (:version "cl-stack-icu" "79.1.5") "cffi")
   :serial t
   :pathname "src"
   :components ((:file "package")
