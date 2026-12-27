@@ -85,6 +85,19 @@
     (ok (find #\: both))
     (ok (not (search "GMT" both)))))
 
+(deftest date-values-are-unix-seconds
+  ;; #10. 12:00 UTC, so the day is the same in most time zones
+  (ok (equal "Nov 15, 2023" (format-date 1700049600 :locale "en" :skeleton "yMMMd")))
+  (ok (equal "Nov 15, 2023" (format-date 1700049600.5d0 :locale "en" :skeleton "yMMMd")))
+  (ok (equal "Jul 14, 1969" (format-date (* -171 86400) :locale "en" :skeleton "yMMMd")))
+  (testing "a large number is a far year, not milliseconds"
+    (ok (equal "65347" (format-date 2000000000000 :locale "en" :skeleton "y"))))
+  (testing "parse-date gives them back"
+    (let ((seconds (parse-date "11/15/23" :locale "en" :style :short)))
+      (ok (equal "Nov 15, 2023" (format-date seconds :locale "en" :skeleton "yMMMd")))
+      (ok (< (abs (- seconds 1700049600)) 86400))))
+  (ok (signals (format-date "2023-11-15" :locale "en" :style :short) 'type-error)))
+
 (deftest format-relative-time-numeric
   (let ((s (format-relative-time -1 :day :locale "en" :numeric :always)))
     (ok (or (search "day" s :test #'char-equal)

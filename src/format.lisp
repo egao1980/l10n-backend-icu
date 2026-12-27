@@ -114,12 +114,9 @@
          (cl-stack-icu:unum-close fmt))))))
 
 (defun %udate-ms (value)
-  "VALUE is universal-time seconds or already UDate (ms). Heuristic: large → ms."
-  (cond ((numberp value)
-         (if (> (abs value) 1d12)
-             (float value 1d0)
-             (* (float value 1d0) 1000d0)))
-        (t 0d0)))
+  "The UDate (milliseconds) for VALUE, Unix time in seconds."
+  (check-type value real)
+  (* (float value 1d0) 1000d0))
 
 (defun %format-udat (value locale time-style date-style &optional (pattern (null-pointer)) (pattern-length 0))
   "Open a UDateFormat with the style enums (and PATTERN), format VALUE, close it."
@@ -239,7 +236,9 @@
 (defmethod backend-parse-date ((backend icu-backend) string &key locale style skeleton options)
   (declare (ignore backend skeleton options))
   (let ((fmt (cl-stack-icu:with-icu-error (err "udat-open")
-               (cl-stack-icu:udat-open (%date-style style) (%date-style style)
+               ;; a date alone, as BACKEND-FORMAT-DATE writes it
+               (cl-stack-icu:udat-open (foreign-enum-value 'cl-stack-icu:u-date-format-style :none)
+                                       (%date-style style)
                                        (%locale-string locale)
                                        (null-pointer) -1 (null-pointer) 0 err))))
     (unwind-protect

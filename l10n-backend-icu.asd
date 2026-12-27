@@ -1,5 +1,5 @@
 (defsystem "l10n-backend-icu"
-  :version "0.1.2"
+  :version "0.2.0"
   :description "l10n-protocol backend over cl-stack-icu (ICU4C)"
   :author "Nikolai Matiushev"
   :license "MIT"
